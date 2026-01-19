@@ -1,0 +1,5 @@
+{
+    "target_pids": [],
+    "scan_interval": 2,
+    "watch_cgroup_root": "/system.slice/"
+}
