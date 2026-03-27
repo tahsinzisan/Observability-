@@ -3,9 +3,9 @@ import time
 import threading
 
 # Imports with new filenames
-from utilsMisc import LoadConfig, get_pid_cgroup, log_event
+from utilsMisc import LoadConfig, get_pid_cgroup, log_event, check_fd_leak
 from cgroupTracker import CgroupWatcher
-from analze import inspect_container_net, check_mounts
+from analze import inspect_mount_ns, check_mounts
 from psiMonitorv2 import check_global_pressure
 
 CONFIG = LoadConfig("configTemp.json")
@@ -13,11 +13,10 @@ CONFIG = LoadConfig("configTemp.json")
 def monitor_pid(pid):
     """Worker thread per PID"""
     log_event("INFO", f"Starting monitor for PID {pid}")
-    
+
     # 1. Inspect Namespaces (One-off)
-    inspect_container_net(pid)
-    check_mounts(pid)
-    
+    inspect_mount_ns(pid)
+
     # 2. Find Cgroup
     cg_path = get_pid_cgroup(pid)
     if not cg_path:
@@ -32,11 +31,12 @@ def monitor_pid(pid):
         watcher.check_memory()
         watcher.get_pressure()
         throttle = watcher.check_cpu_throttling()
-        
+        check_fd_leak(pid)
+
         if throttle['throttled']:
             if throttle['count'] % 10 == 0:
                 print(f"[PID {pid}] CPU Throttled! Count: {throttle['count']}")
-        
+
         time.sleep(CONFIG['scan_interval'])
 
 def global_telemetry():
@@ -48,7 +48,7 @@ def global_telemetry():
 
 if __name__ == "__main__":
     targets = []
-    
+
     # Simple arg parsing
     if len(sys.argv) > 1:
         target_pid = int(sys.argv[1])
