@@ -67,18 +67,8 @@ def _check_fd_fs_usage(pid):
         except OSError:
             continue
 
-        total = vfs.f_blocks * vfs.f_frsize
-        if total == 0:
-            continue
 
-        key = (vfs.f_fsid, total)
-        if key in seen_fs:
-            continue
-        seen_fs.add(key)
-
-        used = total - (vfs.f_bfree * vfs.f_frsize)
-        used_pct = (used / total) * 100
-
-        if used_pct > FS_USAGE_WARN_PCT:
-            print(f"  [WARN] {real_path} is on a filesystem that is "
-                  f"{used_pct:.1f}% full — dangerous to write")
+        available = (vfs.f_bfree / vfs.f_blocks) * 100
+        if available <10.0:
+            print(f"  [WARN] {real_path} is on a filesystem that has "
+                  f"{available:.1f}% space left to write")
