@@ -4,14 +4,13 @@ import threading
 
 from utilsMisc import LoadConfig, get_pid_cgroup, log_event, check_fd_leak
 from cgroupTracker import CgroupWatcher
-from analze import inspect_mount_ns, check_mounts
+from analze import inspect_mount_ns
 from psiMonitorv2 import check_global_pressure
 
 CONFIG = LoadConfig("configTemp.json")
 
 def monitor_pid(pid):
     log_event("INFO", f"Starting monitor for PID {pid}")
-
     inspect_mount_ns(pid)
 
     cg_path = get_pid_cgroup(pid)
@@ -28,9 +27,8 @@ def monitor_pid(pid):
         throttle = watcher.check_cpu_throttling()
         check_fd_leak(pid)
 
-        if throttle['throttled']:
-            if throttle['count'] % 10 == 0:
-                print(f"[PID {pid}] CPU Throttled! Count: {throttle['count']}")
+        if throttle['throttled'] and throttle['count'] % 10 == 0:
+            print(f"[PID {pid}] CPU Throttled! Count: {throttle['count']}")
 
         time.sleep(CONFIG['scan_interval'])
 
@@ -41,27 +39,15 @@ def global_telemetry():
         time.sleep(1)
 
 if __name__ == "__main__":
-    targets = []
-
-    if len(sys.argv) > 1:
-        target_pid = int(sys.argv[1])
-        targets = [target_pid]
-    else:
+    if len(sys.argv) < 2:
         print("Usage: sudo python3 main.py <PID>")
-        print("No PID provided. Running generic telemetry only.")
+        sys.exit(1)
 
-    t_agent = threading.Thread(target=global_telemetry)
-    t_agent.daemon = True
+    target_pid = int(sys.argv[1])
+
+    t_agent = threading.Thread(target=global_telemetry, daemon=True)
     t_agent.start()
 
-    threads = []
-    for pid in targets:
-        t = threading.Thread(target=monitor_pid, args=(pid,))
-        t.start()
-        threads.append(t)
-
-    try:
-        while True:
-            time.sleep(5)
-    except KeyboardInterrupt:
-        print("Shutting down...")
+    t = threading.Thread(target=monitor_pid, args=(target_pid,))
+    t.start()
+    t.join()

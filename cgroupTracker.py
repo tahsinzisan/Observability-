@@ -1,70 +1,48 @@
-import sys
-import time
-import threading
+import os
+from utilsMisc import read_file_safe, log_event
 
-# Imports with new filenames
-from utilsMisc import LoadConfig, get_pid_cgroup, log_event, check_fd_leak
-from cgroupTracker import CgroupWatcher
-from analze import inspect_mount_ns, check_mounts
-from psiMonitorv2 import check_global_pressure
+class CgroupWatcher:
+    def __init__(self, cgroup_path):
+        self.base = f"/sys/fs/cgroup{cgroup_path}"
 
-CONFIG = LoadConfig("configTemp.json")
+    def check_memory(self):
+        curr = read_file_safe(f"{self.base}/memory.current")
+        mx = read_file_safe(f"{self.base}/memory.max")
+        if curr and mx and mx != "max":
+            try:
+                usage_pct = (int(curr) / int(mx)) * 100
+                if usage_pct > 85:
+                    log_event("WARN", f"Memory usage high: {usage_pct:.2f}%")
+            except ValueError:
+                pass
+        return curr
 
-def monitor_pid(pid):
-    """Worker thread per PID"""
-    log_event("INFO", f"Starting monitor for PID {pid}")
+    def check_cpu_throttling(self):
+        stats = read_file_safe(f"{self.base}/cpu.stat")
+        if stats:
+            data = {k: v for k, v in (line.split() for line in stats.split('\n') if line)}
+            nr_throttled = int(data.get('nr_throttled', 0))
+            throttled_usec = int(data.get('throttled_usec', 0))
+            if nr_throttled > 0:
+                return {"throttled": True, "count": nr_throttled, "time": throttled_usec}
+        return {"throttled": False}
 
-    inspect_mount_ns(pid)
+    def get_pressure(self):
+        content = read_file_safe(f"{self.base}/memory.pressure")
+        if content:
+            avg10 = float(content.split('\n')[0].split()[1].split('=')[1])
+            if avg10 > 5.0:
+                log_event("PRESSURE", f"High group memory pressure: avg10={avg10}")
+                self.check_oom_events()
 
-    cg_path = get_pid_cgroup(pid)
-    if not cg_path:
-        log_event("ERR", f"Could not find cgroup for {pid}")
-        return
-
-    log_event("INFO", f"PID {pid} is in cgroup: {cg_path}")
-    watcher = CgroupWatcher(cg_path)
-
-    while True:
-        watcher.check_memory()
-        watcher.get_pressure()
-        throttle = watcher.check_cpu_throttling()
-        check_fd_leak(pid)
-
-        if throttle['throttled']:
-            if throttle['count'] % 10 == 0:
-                print(f"[PID {pid}] CPU Throttled! Count: {throttle['count']}")
-
-        time.sleep(CONFIG['scan_interval'])
-
-def global_telemetry():
-    """Background PSI agent"""
-    print("--- Telemetry Agent Started ---")
-    while True:
-        check_global_pressure()
-        time.sleep(1)
-
-if __name__ == "__main__":
-    targets = []
-
-    if len(sys.argv) > 1:
-        target_pid = int(sys.argv[1])
-        targets = [target_pid]
-    else:
-        print("Usage: sudo python3 main.py <PID>")
-        print("No PID provided. Running generic telemetry only.")
-
-    t_agent = threading.Thread(target=global_telemetry)
-    t_agent.daemon = True
-    t_agent.start()
-
-    threads = []
-    for pid in targets:
-        t = threading.Thread(target=monitor_pid, args=(pid,))
-        t.start()
-        threads.append(t)
-
-    try:
-        while True:
-            time.sleep(5)
-    except KeyboardInterrupt:
-        print("Shutting down...")
+    def check_oom_events(self):
+        content = read_file_safe(f"{self.base}/memory.events")
+        if not content:
+            return
+        events = {k: int(v) for k, v in (line.split() for line in content.split('\n') if line)}
+        oom_kill = events.get('oom_kill', 0)
+        oom_group_kill = events.get('oom_group_kill', 0)
+        if oom_kill > 0 or oom_group_kill > 0:
+            log_event("CRITICAL", f"OOM kills detected — oom_kill={oom_kill}, oom_group_kill={oom_group_kill}")
+        elif events.get('oom', 0) > 0:
+            log_event("WARN", f"Pre-OOM saturation: oom_events={events.get('oom')}")
