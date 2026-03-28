@@ -43,15 +43,11 @@ def _check_fd_fs_usage(pid):
         except OSError:
             continue
 
-        total = vfs.f_blocks * vfs.f_frsize
-        if total == 0:
-            continue
+        used = (vfs.f_bavail / vfs.f_blocks) * 100
 
-        key = (vfs.f_fsid, total)
-        if key in seen_fs:
-            continue
-        seen_fs.add(key)
 
-        used_pct = ((total - vfs.f_bfree * vfs.f_frsize) / total) * 100
-        if used_pct > FS_USAGE_WARN_PCT:
-            print(f"[WARN] {real_path} is on a filesystem that is {used_pct:.1f}% full")
+
+
+
+        if used > FS_USAGE_WARN_PCT:
+            print(f"[WARN] {real_path} is on a filesystem that is {used:.1f}% full")
