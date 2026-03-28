@@ -40,10 +40,9 @@ def inspect_mount_ns(pid):
 
 def _check_fd_fs_usage(pid):
     """
-    1. os.listdir(/proc/<pid>/fd)
-    2. os.readlink()
-    3. os.statvfs()
-    Warns if any filesystem the process has open fds on is over threshold.
+    os.listdir(/proc/<pid>/fd)
+    os.readlink()
+    os.statvfs()
     """
     fd_dir = f"/proc/{pid}/fd"
     try:
@@ -54,9 +53,9 @@ def _check_fd_fs_usage(pid):
 
     seen_fs = set()
 
-    for fd_name in fds:
+    for fd in fds:
         try:
-            real_path = os.readlink(os.path.join(fd_dir, fd_name))
+            real_path = os.readlink(f'proc/{pid}/fd/{fd}')
         except OSError:
             continue
 
