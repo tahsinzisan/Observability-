@@ -48,7 +48,7 @@ def _check_fd_fs_usage(pid):
     try:
         fds = os.listdir(fd_dir)
     except PermissionError:
-        print(f"  [ERR] Cannot read fd dir for PID {pid} — insufficient permissions")
+        print(f" Cannot read fd dir for PID {pid} — insufficient permissions")
         return
 
     seen_fs = set()

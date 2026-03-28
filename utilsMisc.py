@@ -3,12 +3,10 @@ import json
 import time
 
 def LoadConfig(path):
-    # todo: handle missing file
     with open(path, 'r') as f:
         return json.load(f)
 
 def get_pid_cgroup(pid):
-    """Reads /proc/pid/cgroup to find the slice"""
     try:
         with open(f"/proc/{pid}/cgroup", "r") as f:
             for line in f:
@@ -29,16 +27,11 @@ def read_file_safe(path):
             return f.read().strip()
     return None
 
-# Tracks fd counts across calls to detect monotonic growth (leaks)
 _fd_history = {}
-FD_LEAK_THRESHOLD = 50  # alert if fd count grows by this many since last check
+FD_LEAK_THRESHOLD = 50
 
 def check_fd_leak(pid):
-    """
-    Reads /proc/<pid>/fd to count open file descriptors and inode metadata.
-    Detects fd leaks by comparing count against previous sample — a monotonically
-    growing fd count indicates the process opens files without closing them.
-    """
+
     fd_dir = f"/proc/{pid}/fd"
     try:
         fds = os.listdir(fd_dir)

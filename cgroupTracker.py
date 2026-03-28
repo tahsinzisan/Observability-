@@ -14,10 +14,8 @@ def monitor_pid(pid):
     """Worker thread per PID"""
     log_event("INFO", f"Starting monitor for PID {pid}")
 
-    # 1. Inspect Namespaces (One-off)
     inspect_mount_ns(pid)
 
-    # 2. Find Cgroup
     cg_path = get_pid_cgroup(pid)
     if not cg_path:
         log_event("ERR", f"Could not find cgroup for {pid}")
@@ -26,7 +24,6 @@ def monitor_pid(pid):
     log_event("INFO", f"PID {pid} is in cgroup: {cg_path}")
     watcher = CgroupWatcher(cg_path)
 
-    # 3. Loop monitor
     while True:
         watcher.check_memory()
         watcher.get_pressure()
@@ -49,7 +46,6 @@ def global_telemetry():
 if __name__ == "__main__":
     targets = []
 
-    # Simple arg parsing
     if len(sys.argv) > 1:
         target_pid = int(sys.argv[1])
         targets = [target_pid]
@@ -57,12 +53,10 @@ if __name__ == "__main__":
         print("Usage: sudo python3 main.py <PID>")
         print("No PID provided. Running generic telemetry only.")
 
-    # Start Global Telemetry
     t_agent = threading.Thread(target=global_telemetry)
     t_agent.daemon = True
     t_agent.start()
 
-    # Start PID monitors
     threads = []
     for pid in targets:
         t = threading.Thread(target=monitor_pid, args=(pid,))
